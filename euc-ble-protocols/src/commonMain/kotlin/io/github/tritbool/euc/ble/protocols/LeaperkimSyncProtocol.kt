@@ -579,11 +579,7 @@ open class LeaperkimSyncProtocol(private val clock: EucClock) : SyncEucProtocol 
             CommandType.SET_ALARM_SPEED -> {
                 // Alarm speed in km/h, LkAp companion form (Lynx S capture: 20 km/h <-> 0x14).
                 val kmh = (value as? CommandValue.Integer)?.value?.coerceIn(1, 99) ?: return byteArrayOf()
-                buildVendorFrame(
-                    LKAP, 17,
-                    byteArrayOf(0x01, 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte()),
-                    kmh.toByte()
-                )
+                alarmSpeedFrame(kmh)
             }
 
             CommandType.REQUEST_DIAGNOSTIC_LOG -> return diagnosticLog.start()
@@ -601,6 +597,28 @@ open class LeaperkimSyncProtocol(private val clock: EucClock) : SyncEucProtocol 
             else -> byteArrayOf()
         }
     }
+
+    /**
+     * The wheel's reported firmware major version, or null until a telemetry frame carried one.
+     *
+     * LeaperKim-family firmware encodes the model here (42 Apex, 43 Aero, 44 Aeon, 5 Lynx, 9 Lynx S,
+     * …), so a subclass that needs to branch on the model in [createCommand] reads it from here
+     * rather than re-parsing the frame.
+     */
+    protected val reportedMajorVersion: Int? get() = lastMajorVersion
+
+    /**
+     * Frame writing the first alarm speed, already clamped to the application range.
+     *
+     * LeaperKim uses the `LkAp` companion form captured on a Lynx S. NOSFET firmware keeps the
+     * alarm in a different settings bank and does not react to that frame at all, so
+     * [NosfetSyncProtocol] replaces it — see [commandStateError] for the readback gate both share.
+     */
+    protected open fun alarmSpeedFrame(kmh: Int): ByteArray = buildVendorFrame(
+        LKAP, 17,
+        byteArrayOf(0x01, 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte()),
+        kmh.toByte()
+    )
 
     /**
      * Build a lock/unlock command frame (25-byte LdAp vendor frame).
@@ -639,7 +657,7 @@ open class LeaperkimSyncProtocol(private val clock: EucClock) : SyncEucProtocol 
      * where totalLen = 4 + 1 + payloadHead.size + 1 + 4.
      * CRC32 covers everything from magic[0] through the last non-CRC byte.
      */
-    private fun buildVendorFrame(
+    protected fun buildVendorFrame(
         magic: ByteArray,
         totalLen: Int,
         payloadHead: ByteArray,

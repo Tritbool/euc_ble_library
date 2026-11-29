@@ -8,6 +8,7 @@
 
 package io.github.tritbool.euc.ble.protocols
 
+import io.github.tritbool.euc.ble.core.ByteUtils
 import io.github.tritbool.euc.ble.core.EucClock
 import io.github.tritbool.euc.ble.core.EucDateTime
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +79,89 @@ class LeaperkimSyncProtocolTest {
         val engine = LeaperkimSyncProtocol(clock)
         val command = engine.createCommand(CommandType.LOCK)
         assertArrayEquals(byteArrayOf(17, 15, 10, 9), command.copyOfRange(9, 13))
+    }
+
+    private fun nosfetWithVersion(versionRaw: Int): NosfetSyncProtocol =
+        NosfetSyncProtocol(clock).apply {
+            onNotification(frame(versionRaw, 390))
+            pollOutput()
+        }
+
+    @Test
+    fun `nosfet aeon alarm speed writes the captured settings bank frame`() {
+        // Bench capture: the Aeon acknowledged 35 km/h with this frame, CRC included.
+        val engine = nosfetWithVersion(44001)
+        assertArrayEquals(
+            ByteUtils.hexToBytes("4c 64 41 70 13 01 02 80 80 80 80 80 80 80 23 9e 2e 76 04"),
+            engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(35))
+        )
+    }
+
+    @Test
+    fun `nosfet aero alarm speed writes the settings bank frame`() {
+        // Second point of the same capture, on the Aero firmware mapping.
+        val engine = nosfetWithVersion(43001)
+        assertArrayEquals(
+            ByteUtils.hexToBytes("4c 64 41 70 13 01 02 80 80 80 80 80 80 80 22 e9 29 46 92"),
+            engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(34))
+        )
+    }
+
+    @Test
+    fun `nosfet tiltback speed keeps the shared LeaperKim frame`() {
+        // Tiltback lives in the same bank as the alarm but at a different slot, so the alarm
+        // remap must not move it. The frame was decoded from a captured LeaperKim-app session
+        // against a LeaperKim Lynx S (mVer 9), which shares this wire protocol - eucplanet
+        // applies it to NOSFET unchanged - so this pins the 17-byte length against the
+        // 19-byte alarm frame rather than claiming a NOSFET capture.
+        val engine = nosfetWithVersion(44001)
+        assertArrayEquals(
+            ByteUtils.hexToBytes("4c 64 41 70 11 01 02 80 80 80 80 80 23 38 c8 dd 5f"),
+            engine.createCommand(CommandType.SET_SPEED_LIMIT, CommandValue.Integer(35))
+        )
+    }
+
+    @Test
+    fun `alarm speed keeps the leaperkim frame until the model is identified`() {
+        val engine = NosfetSyncProtocol(clock)
+        assertArrayEquals(
+            LeaperkimSyncProtocol(clock).createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(35)),
+            engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(35))
+        )
+    }
+
+    @Test
+    fun `alarm speed keeps the leaperkim frame on models without a verified mapping`() {
+        // Apex (42) and Xeno (45) have no capture: sending the bank-2 frame there would be a guess.
+        for (versionRaw in listOf(42001, 45001)) {
+            val engine = nosfetWithVersion(versionRaw)
+            assertArrayEquals(
+                LeaperkimSyncProtocol(clock).createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(35)),
+                engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(35))
+            )
+        }
+    }
+
+    @Test
+    fun `leaperkim alarm speed is untouched by the nosfet remap`() {
+        val engine = LeaperkimSyncProtocol(clock).apply {
+            onNotification(frame(9001, 390))
+            pollOutput()
+        }
+        val command = engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(35))
+        assertEquals(17, command.size)
+        assertArrayEquals("LkAp".encodeToByteArray(), command.copyOfRange(0, 4))
+        assertEquals(17, command[4].toInt())
+        assertEquals(35, command[12].toInt())
+    }
+
+    @Test
+    fun `alarm speed clamps to the supported range`() {
+        val engine = nosfetWithVersion(44001)
+        assertArrayEquals(
+            engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(99)),
+            engine.createCommand(CommandType.SET_ALARM_SPEED, CommandValue.Integer(500))
+        )
     }
 
     @Test
