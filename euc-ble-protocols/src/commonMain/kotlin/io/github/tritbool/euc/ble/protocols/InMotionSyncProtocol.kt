@@ -415,6 +415,16 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
 
     }
 
+    /**
+     * Mark the dialect as V2, but only while it is still unidentified. A wheel already
+     * confirmed as legacy V1 never emits V2 frames, so a V2-style notification must not
+     * re-identify it — otherwise the V1 command contract would flip to an unidentified-V2
+     * context mid-session and every V1-only setter would become unavailable.
+     */
+    private fun markV2Detected() {
+        if (lastDetectedDialect == Dialect.UNKNOWN) lastDetectedDialect = Dialect.V2
+    }
+
     // BLEManager matches each pending query before decode. Share framing, not parsing,
     // so a notification is consumed once even when several queries inspect it.
     private fun validatedV2Frames(chunk: ByteArray): List<ByteArray> = run {
@@ -728,7 +738,7 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             // against a real V9 capture).
             EXTENDED_ROUTING_MCU_ADDRESS -> {
                 if (flags == FLAG_EXTENDED) {
-                    lastDetectedDialect = Dialect.V2
+                    markV2Detected()
                     parseExtendedRoutingResponse(payload)
                 } else {
                     null
@@ -736,33 +746,33 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             }
 
             COMMAND_MAIN_INFO -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 parseMainInfo(payload)
                 hasSeenV2MainInfo = true
                 null
             }
 
             COMMAND_TOTAL_STATS -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 parseTotalStats(payload)
                 null
             }
 
             COMMAND_REAL_TIME_INFO -> parseRealTime(payload, frame)
                 ?.also {
-                    lastDetectedDialect = Dialect.V2
+                    markV2Detected()
                     hasSeenV2Realtime = true
                 }
                 ?.withStatusPageReadback()
 
             COMMAND_BATTERY_INFO -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 parseBatteryInfo(payload)
                 null
             }
 
             in V14_BMS_PACK_ADDRESSES -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 if (supportsExtendedRoutingPacks()) {
                     if (flags == FLAG_EXTENDED) parseP6Pack(command, payload)
                 } else {
