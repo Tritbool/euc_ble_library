@@ -216,6 +216,10 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
                     it.id == CommandType.SET_BERM_ANGLE.name) &&
                     !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) ->
                     true
+                it.id == CommandType.SET_HANDLE_BUTTON.name &&
+                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) &&
+                    lastDetectedDialect != Dialect.LEGACY_V1 ->
+                    true
                 lastDetectedDialect == Dialect.V2 && modelName == manufacturer ->
                     it.id == CommandType.LOCK.name || it.id == CommandType.UNLOCK.name
                 else -> false
