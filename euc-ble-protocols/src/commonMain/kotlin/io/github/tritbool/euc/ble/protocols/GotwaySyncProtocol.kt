@@ -1071,12 +1071,13 @@ open class GotwaySyncProtocol(
 
             CommandType.SET_BEEPER_VOLUME -> {
                 // Beeper volume through the W-prefix sub-menu (begode.md 6.2): `W`, then `B`,
-                // then a single ASCII digit 1..9, followed by a confirmation beep.
+                // then a single ASCII digit 1..9, then a confirmation beep.
                 val level = (value as? CommandValue.Integer)?.value ?: return byteArrayOf()
                 if (level !in 1..9) return byteArrayOf()
                 scheduleWrite(100L, "W".encodeToByteArray())
                 scheduleWrite(200L, "B".encodeToByteArray())
                 scheduleWrite(300L, ('0' + level).toString().encodeToByteArray())
+                scheduleWrite(400L, "b".encodeToByteArray())
                 "b".encodeToByteArray()
             }
 
