@@ -280,7 +280,7 @@ class InMotionSyncProtocolTest {
             engine.createCommand(CommandType.POWER_OFF)
         )
         assertArrayEquals(
-            ByteUtils.hexToBytes("AAAA1501A5550F010000007898000008050000985555"),
+            ByteUtils.hexToBytes("AAAA1501A5550F010000005898000008050000785555"),
             engine.createCommand(CommandType.SET_SPEED_LIMIT, CommandValue.Integer(39))
         )
         assertArrayEquals(
