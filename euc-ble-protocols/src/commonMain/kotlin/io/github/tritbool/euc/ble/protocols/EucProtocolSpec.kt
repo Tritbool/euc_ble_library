@@ -285,6 +285,24 @@ enum class CommandType {
     REMOVE_PASSWORD,
     /** KingSong: request notification-confirmed lock status (0x5E -> 0x5F). */
     REQUEST_LOCK_STATE,
+    /** Begode/Gotway: beeper volume 1..9 through the W-prefix sub-menu, value = Int. */
+    SET_BEEPER_VOLUME,
+    /** Begode/Gotway: suspension roll-angle preset (0 = low, 1 = medium, 2 = high), value = Int. */
+    SET_ROLL_ANGLE,
+    /** InMotion: handle/lift-button switch (true = enabled), value = Boolean. */
+    SET_HANDLE_BUTTON,
+    /** InMotion: automatic headlight (true = on), value = Boolean. */
+    SET_AUTO_HEADLIGHT,
+    /** InMotion P6: speed clamp at 25 km/h (true = on), value = Boolean. */
+    SET_SPEED_CLAMP,
+    /** InMotion: transport mode for pushing the wheel (true = on), value = Boolean. */
+    SET_TRANSPORT_MODE,
+    /** InMotion V14g/V14s: quiet fan mode (true = on), value = Boolean. */
+    SET_QUIET_MODE,
+    /** InMotion: cooling fan override (true = on), value = Boolean. */
+    SET_FAN,
+    /** InMotion: berm-angle / lean-assist mode (true = on), value = Boolean. */
+    SET_BERM_ANGLE,
     /**
      * Start downloading the wheel diagnostic log (InMotion P6/V9). Poll progress and the
      * verified file with [EucProtocolSpec.getDiagnosticLogTransfer].

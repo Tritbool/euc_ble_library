@@ -126,6 +126,21 @@
         },
         "CALIBRATE": { "name": "Calibrate", "description": "Start calibration and schedule its confirmation write.", "encoding": "available", "input": { "kind": "none" } },
         "BEEP": { "name": "Horn", "description": "Sound the wheel horn.", "encoding": "available", "input": { "kind": "none" } },
+        "SET_LED_MODE": {
+          "name": "LED mode", "description": "Select the decorative side-LED pattern through the W-prefix sub-menu.", "encoding": "available",
+          "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 9, "step": 1, "unit": "code" }
+        },
+        "SET_BEEPER_VOLUME": {
+          "name": "Beeper volume", "description": "Set the beeper volume through the W-prefix sub-menu.", "encoding": "available",
+          "input": { "kind": "range", "valueType": "integer", "min": 1, "max": 9, "step": 1, "unit": "level" }
+        },
+        "SET_ROLL_ANGLE": {
+          "name": "Roll angle", "description": "Select the suspension roll-angle preset; the wire bytes are inverted relative to the labels.", "encoding": "available",
+          "input": { "kind": "choice", "valueType": "integer", "options": [
+            { "id": "low", "value": 0 }, { "id": "medium", "value": 1 }, { "id": "high", "value": 2 }
+          ] }
+        },
+        "SET_IMPERIAL_UNITS": { "name": "Imperial units", "description": "Switch the wheel display to imperial (true) or metric (false).", "encoding": "available", "input": { "kind": "boolean" } },
         "REQUEST_SERIAL": { "name": "Serial number", "description": "Request the wheel serial number.", "encoding": "available", "operation": "query", "input": { "kind": "none" } },
         "REQUEST_FIRMWARE": { "name": "Firmware version", "description": "Request firmware identification.", "encoding": "available", "operation": "query", "input": { "kind": "none" } }
       },
@@ -185,6 +200,21 @@
         },
         "CALIBRATE": { "name": "Calibrate", "description": "Start calibration and schedule its confirmation write.", "encoding": "available", "input": { "kind": "none" } },
         "BEEP": { "name": "Horn", "description": "Sound the wheel horn.", "encoding": "available", "input": { "kind": "none" } },
+        "SET_LED_MODE": {
+          "name": "LED mode", "description": "Select the decorative side-LED pattern through the W-prefix sub-menu.", "encoding": "available",
+          "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 9, "step": 1, "unit": "code" }
+        },
+        "SET_BEEPER_VOLUME": {
+          "name": "Beeper volume", "description": "Set the beeper volume through the W-prefix sub-menu.", "encoding": "available",
+          "input": { "kind": "range", "valueType": "integer", "min": 1, "max": 9, "step": 1, "unit": "level" }
+        },
+        "SET_ROLL_ANGLE": {
+          "name": "Roll angle", "description": "Select the suspension roll-angle preset; the wire bytes are inverted relative to the labels.", "encoding": "available",
+          "input": { "kind": "choice", "valueType": "integer", "options": [
+            { "id": "low", "value": 0 }, { "id": "medium", "value": 1 }, { "id": "high", "value": 2 }
+          ] }
+        },
+        "SET_IMPERIAL_UNITS": { "name": "Imperial units", "description": "Switch the wheel display to imperial (true) or metric (false).", "encoding": "available", "input": { "kind": "boolean" } },
         "REQUEST_SERIAL": { "name": "Serial number", "description": "Request the wheel serial number.", "encoding": "available", "operation": "query", "input": { "kind": "none" } },
         "REQUEST_FIRMWARE": { "name": "Firmware version", "description": "Request firmware identification.", "encoding": "available", "operation": "query", "input": { "kind": "none" } }
       },
@@ -357,6 +387,30 @@
         "SET_PEDAL_SENSITIVITY": { "name": "Pedal sensitivity", "description": "Pedal sensitivity percent of the active ride mode; the other mode's percent is preserved from the status page. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
           "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 100, "step": 1, "unit": "percent" }
         },
+        "SET_STANDBY_DELAY": { "name": "Standby delay", "description": "Set idle auto-poweroff delay; bounds describe the u16 wire encoding. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 65535, "step": 1, "unit": "second" }
+        },
+        "SET_HANDLE_BUTTON": { "name": "Handle button", "description": "Enable (true) or disable (false) the handle/lift button. Requires the identified P6/V9 V2 extended-routing profile or the legacy V1 dialect.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
+        "SET_AUTO_HEADLIGHT": { "name": "Automatic headlight", "description": "Enable (true) or disable (false) the ambient automatic headlight; the manual headlight is set through LIGHT_ON / LIGHT_OFF. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
+        "SET_SPEED_CLAMP": { "name": "Speed clamp at 25 km/h", "description": "Enable (true) or disable (false) the 25 km/h speed-clamp safety. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
+        "SET_TRANSPORT_MODE": { "name": "Transport mode", "description": "Enable (true) or disable (false) the sub-50W limp mode for moving the wheel. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
+        "SET_QUIET_MODE": { "name": "Quiet fan mode", "description": "Enable (true) or disable (false) the quiet fan mode. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
+        "SET_FAN": { "name": "Cooling fan", "description": "Force the cooling fan on (true) or off (false). Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
+        "SET_BERM_ANGLE": { "name": "Berm-angle assist", "description": "Enable (true) or disable (false) the berm-angle / lean-assist mode. Requires the identified P6/V9 V2 extended-routing profile.", "encoding": "conditional",
+          "input": { "kind": "boolean" }
+        },
         "REQUEST_SERIAL": { "name": "Serial number", "description": "Request V2 main information after dialect identification.", "encoding": "conditional", "operation": "query", "input": { "kind": "none" } },
         "REQUEST_FIRMWARE": { "name": "Firmware version", "description": "Request V2 main information or probe an unknown dialect.", "encoding": "conditional", "operation": "query", "input": { "kind": "none" } },
         "REQUEST_BATTERY_INFO": { "name": "Battery information", "description": "Request V2 realtime information after dialect identification.", "encoding": "conditional", "operation": "query", "input": { "kind": "none" } },
@@ -370,8 +424,30 @@
           "id": "legacy-v1", "match": { "dialects": ["LEGACY_V1"] },
           "commands": {
             "LIGHT_BRIGHTNESS": { "name": "Headlight brightness", "description": "No legacy V1 encoder.", "encoding": "unavailable", "input": { "kind": "unknown", "reason": "Not implemented for legacy V1." } },
-            "POWER_OFF": { "name": "Power off", "description": "No legacy V1 encoder.", "encoding": "unavailable", "input": { "kind": "none" } },
-            "SET_SPEED_LIMIT": { "name": "Speed limit", "description": "No legacy V1 encoder.", "encoding": "unavailable", "input": { "kind": "unknown", "reason": "Not implemented for legacy V1." } },
+            "POWER_OFF": { "name": "Power off", "description": "Power the wheel off through the remote-control group.", "encoding": "available", "input": { "kind": "none" } },
+            "SET_SPEED_LIMIT": { "name": "Speed limit", "description": "Set the tiltback speed; the u16 wire encoding carries hundredths of a km/h, so bounds describe encoding capacity.", "encoding": "available",
+              "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 65, "step": 1, "unit": "km/h" }
+            },
+            "SET_RIDE_MODE": { "name": "Ride mode", "description": "Select the ride mode: offroad/classic or commuting/comfort.", "encoding": "available",
+              "input": { "kind": "choice", "valueType": "integer", "options": [
+                { "id": "commuting", "value": 0 },
+                { "id": "offroad", "value": 1 }
+              ] }
+            },
+            "SET_PEDAL_SENSITIVITY": { "name": "Pedal sensitivity", "description": "Pedal sensitivity encoded as ((value + 28) << 5); bounds describe the u16 encoding capacity.", "encoding": "available",
+              "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 255, "step": 1, "unit": "code" }
+            },
+            "SET_PEDAL_ANGLE": { "name": "Pedal angle", "description": "Pedal tilt in tenths of a degree, committed as a 32-bit little-endian (deg10 * 65536 / 10) value.", "encoding": "available",
+              "input": { "kind": "range", "valueType": "integer", "min": -100, "max": 100, "step": 1, "unit": "0.1 degree" }
+            },
+            "SPEAKER_VOLUME": { "name": "Speaker volume", "description": "Speaker volume percent (0 = off).", "encoding": "available",
+              "input": { "kind": "range", "valueType": "integer", "min": 0, "max": 100, "step": 1, "unit": "percent" }
+            },
+            "SET_DRL": { "name": "Decorative LED", "description": "Enable or disable the decorative under-glow LED (V8 / V10 family / Glide 3 only; other firmwares ignore the frame).", "encoding": "available",
+              "input": { "kind": "boolean" }
+            },
+            "CALIBRATE": { "name": "Calibrate", "description": "Start gyro recalibration; the wheel must be on its side.", "encoding": "available", "input": { "kind": "none" } },
+            "SET_HANDLE_BUTTON": { "name": "Handle button", "description": "Enable (true) or disable (false) the handle/lift button.", "encoding": "available", "input": { "kind": "boolean" } },
             "REQUEST_SERIAL": { "name": "Serial number", "description": "No legacy V1 query encoder.", "encoding": "unavailable", "operation": "query", "input": { "kind": "none" } },
             "REQUEST_FIRMWARE": { "name": "Firmware version", "description": "No legacy V1 query encoder.", "encoding": "unavailable", "operation": "query", "input": { "kind": "none" } },
             "REQUEST_BATTERY_INFO": { "name": "Battery information", "description": "No legacy V1 query encoder.", "encoding": "unavailable", "operation": "query", "input": { "kind": "none" } }

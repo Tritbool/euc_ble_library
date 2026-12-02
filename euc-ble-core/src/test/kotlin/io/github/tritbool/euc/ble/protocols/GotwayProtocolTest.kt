@@ -984,6 +984,64 @@ class GotwayProtocolTest {
         assertTrue(protocol.supportedCommandTypes.contains(CommandType.SET_ALARM_SPEED))
         assertTrue(protocol.supportedCommandTypes.contains(CommandType.SET_SPEED_LIMIT))
         assertTrue(protocol.supportedCommandTypes.contains(CommandType.CALIBRATE))
+        assertTrue(protocol.supportedCommandTypes.contains(CommandType.SET_LED_MODE))
+        assertTrue(protocol.supportedCommandTypes.contains(CommandType.SET_BEEPER_VOLUME))
+        assertTrue(protocol.supportedCommandTypes.contains(CommandType.SET_ROLL_ANGLE))
+        assertTrue(protocol.supportedCommandTypes.contains(CommandType.SET_IMPERIAL_UNITS))
+    }
+
+    @Test
+    fun testCreateCommandSetLedModeSchedulesSubMenuSequence() = runTest {
+        val scopedProtocol = GotwayProtocol(scope = backgroundScope)
+        scopedProtocol.writeFlow.test {
+            val command = scopedProtocol.createCommand(CommandType.SET_LED_MODE, 7)
+            assertArrayEquals("b".encodeToByteArray(), command)
+            assertArrayEquals("W".encodeToByteArray(), awaitItem())
+            assertArrayEquals("M".encodeToByteArray(), awaitItem())
+            assertArrayEquals("7".encodeToByteArray(), awaitItem())
+            assertArrayEquals("b".encodeToByteArray(), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun testCreateCommandSetLedModeInvalidValueReturnsEmpty() {
+        val command = protocol.createCommand(CommandType.SET_LED_MODE, 10)
+        assertArrayEquals(byteArrayOf(), command)
+    }
+
+    @Test
+    fun testCreateCommandSetBeeperVolumeSchedulesSubMenuSequence() = runTest {
+        val scopedProtocol = GotwayProtocol(scope = backgroundScope)
+        scopedProtocol.writeFlow.test {
+            val command = scopedProtocol.createCommand(CommandType.SET_BEEPER_VOLUME, 3)
+            assertArrayEquals("b".encodeToByteArray(), command)
+            assertArrayEquals("W".encodeToByteArray(), awaitItem())
+            assertArrayEquals("B".encodeToByteArray(), awaitItem())
+            assertArrayEquals("3".encodeToByteArray(), awaitItem())
+            assertArrayEquals("b".encodeToByteArray(), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun testCreateCommandSetBeeperVolumeInvalidValueReturnsEmpty() {
+        val command = protocol.createCommand(CommandType.SET_BEEPER_VOLUME, 0)
+        assertArrayEquals(byteArrayOf(), command)
+    }
+
+    @Test
+    fun testCreateCommandSetRollAnglePresets() {
+        assertArrayEquals(">".encodeToByteArray(), protocol.createCommand(CommandType.SET_ROLL_ANGLE, 0))
+        assertArrayEquals("=".encodeToByteArray(), protocol.createCommand(CommandType.SET_ROLL_ANGLE, 1))
+        assertArrayEquals("<".encodeToByteArray(), protocol.createCommand(CommandType.SET_ROLL_ANGLE, 2))
+        assertArrayEquals(byteArrayOf(), protocol.createCommand(CommandType.SET_ROLL_ANGLE, 3))
+    }
+
+    @Test
+    fun testCreateCommandSetImperialUnitsSwitchesDisplayUnits() {
+        assertArrayEquals("m".encodeToByteArray(), protocol.createCommand(CommandType.SET_IMPERIAL_UNITS, true))
+        assertArrayEquals("g".encodeToByteArray(), protocol.createCommand(CommandType.SET_IMPERIAL_UNITS, false))
     }
 
     @Test

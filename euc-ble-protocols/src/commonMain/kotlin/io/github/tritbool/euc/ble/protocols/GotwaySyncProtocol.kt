@@ -1055,6 +1055,51 @@ open class GotwaySyncProtocol(
             }
 
             CommandType.BEEP -> "b".encodeToByteArray()
+
+            CommandType.SET_LED_MODE -> {
+                // Decorative side-LED pattern through the W-prefix sub-menu (begode.md 6.2):
+                // `W` selects the sub-menu, `M` the LED entry, then a single ASCII digit 0..9,
+                // followed by a confirmation beep. Mirrors the SET_SPEED_LIMIT pacing below.
+                val mode = (value as? CommandValue.Integer)?.value ?: return byteArrayOf()
+                if (mode !in 0..9) return byteArrayOf()
+                scheduleWrite(100L, "W".encodeToByteArray())
+                scheduleWrite(200L, "M".encodeToByteArray())
+                scheduleWrite(300L, ('0' + mode).toString().encodeToByteArray())
+                scheduleWrite(400L, "b".encodeToByteArray())
+                "b".encodeToByteArray()
+            }
+
+            CommandType.SET_BEEPER_VOLUME -> {
+                // Beeper volume through the W-prefix sub-menu (begode.md 6.2): `W`, then `B`,
+                // then a single ASCII digit 1..9, followed by a confirmation beep.
+                val level = (value as? CommandValue.Integer)?.value ?: return byteArrayOf()
+                if (level !in 1..9) return byteArrayOf()
+                scheduleWrite(100L, "W".encodeToByteArray())
+                scheduleWrite(200L, "B".encodeToByteArray())
+                scheduleWrite(300L, ('0' + level).toString().encodeToByteArray())
+                "b".encodeToByteArray()
+            }
+
+            CommandType.SET_ROLL_ANGLE -> {
+                // Suspension roll-angle preset (begode.md 6.1). The wire bytes are inverted
+                // relative to the labels: `>` = low, `=` = medium, `<` = high.
+                val command = when ((value as? CommandValue.Integer)?.value) {
+                    0 -> ">".encodeToByteArray()
+                    1 -> "=".encodeToByteArray()
+                    2 -> "<".encodeToByteArray()
+                    else -> return byteArrayOf()
+                }
+                scheduleConfirmationBeep()
+                command
+            }
+
+            CommandType.SET_IMPERIAL_UNITS -> {
+                // Wheel display unit switch (begode.md 6.1): `m` = miles, `g` = kilometers.
+                val imperial = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                scheduleConfirmationBeep()
+                (if (imperial) "m" else "g").encodeToByteArray()
+            }
+
             CommandType.REQUEST_SERIAL -> "N".encodeToByteArray()
             CommandType.REQUEST_FIRMWARE -> "V".encodeToByteArray()
             else -> byteArrayOf()
