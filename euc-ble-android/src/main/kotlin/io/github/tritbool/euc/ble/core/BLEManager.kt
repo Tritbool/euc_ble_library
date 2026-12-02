@@ -150,6 +150,7 @@ class BLEManager internal constructor(
     private var connectionTimeout: Long = BLEConstants.DEFAULT_CONNECTION_TIMEOUT_MS
     private var autoReconnect: Boolean = true
     private var maxRetries: Int = 3
+    private var connectInBackground: Boolean = false
 
     // State management
     private var connectionState: BLEConstants.ConnectionState =
@@ -162,7 +163,10 @@ class BLEManager internal constructor(
         @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
         override fun connect(address: String): Boolean {
             val device = bluetoothDevicesByAddress[address] ?: return false
-            bluetoothGatt = device.connectGatt(context, false, this@BLEManager)
+            // Background connect (autoConnect) attaches to an existing ACL link without
+            // the peripheral advertising, which is how a second client joins a link
+            // already owned by another app of this phone.
+            bluetoothGatt = device.connectGatt(context, connectInBackground, this@BLEManager)
             return bluetoothGatt != null
         }
 
@@ -837,6 +841,15 @@ class BLEManager internal constructor(
     fun setConnectionTimeout(timeout: Long) {
         this.connectionTimeout = timeout
         configureConnectionSession()
+    }
+
+    /**
+     * When enabled, the next connection uses a background (auto) connect, which attaches
+     * to an existing ACL link without advertising. There is no point keeping this enabled
+     * across sessions: direct connect remains the default for ordinary connections.
+     */
+    fun setConnectInBackground(enabled: Boolean) {
+        connectInBackground = enabled
     }
 
     fun setAutoReconnect(enabled: Boolean) {
