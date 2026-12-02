@@ -112,6 +112,24 @@ class EucBleClient(
         bleManager.disconnect()
     }
 
+    /**
+     * Tune how the next connection is established: background (auto) connect, connect
+     * timeout in milliseconds, and automatic reconnection. Used by clients that need to
+     * attach to a link owned by another app of the same phone.
+     */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun setConnectInBackground(enabled: Boolean) {
+        bleManager.setConnectInBackground(enabled)
+    }
+
+    fun setConnectionTimeout(timeout: Long) {
+        bleManager.setConnectionTimeout(timeout)
+    }
+
+    fun setAutoReconnect(enabled: Boolean) {
+        bleManager.setAutoReconnect(enabled)
+    }
+
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun sendCommand(commandType: CommandType, value: Any = Unit) {
         bleManager.sendCommand(commandType, value)
