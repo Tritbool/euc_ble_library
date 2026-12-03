@@ -433,10 +433,11 @@ class KingsongProtocolTest {
         protocol = KingsongProtocol(scope = backgroundScope)
         protocol.dataFlow.test {
             protocol.decode(createBBFrame("KS-S18-1234"))
-            // 76.00 V on a 20S (84 V) pack; byte 15 = 0xE0 mode marker must not read as 100 %.
+            // 76.00 V on a 20S (84 V) pack = 3.80 V/cell -> 46 % on the Li-ion curve;
+            // byte 15 = 0xE0 mode marker must not read as 100 %.
             protocol.decode(createA9Frame(voltageRaw = 7600, statusByte = 0x01, batteryByte = 0xE0))
             val data = awaitItem()
-            assertEquals(66, data.batteryLevel)
+            assertEquals(46, data.batteryLevel)
             assertFalse(data.isCharging)
             cancelAndIgnoreRemainingEvents()
         }
@@ -448,7 +449,44 @@ class KingsongProtocolTest {
         protocol = KingsongProtocol(scope = backgroundScope)
         protocol.dataFlow.test {
             protocol.decode(createA9Frame(voltageRaw = 7600, batteryByte = 100))
-            assertEquals(66, awaitItem().batteryLevel)
+            assertEquals(46, awaitItem().batteryLevel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun batteryFallsBackToLiIonCurveForF16WhenNoBmsSummary() = runTest {
+        tearDown()
+        protocol = KingsongProtocol(scope = backgroundScope)
+        protocol.dataFlow.test {
+            protocol.decode(createBBFrame("KS-F16-105"))
+            // 106.00 V on a 30S (126 V) pack: 3.533 V/cell -> 18 % on the Li-ion curve
+            // (the old linear line read ~41 %, the wheel's gauge shows ~26 %).
+            protocol.decode(createA9Frame(voltageRaw = 10600))
+            assertEquals(18, awaitItem().batteryLevel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun batteryPrefersBmsGaugeSocOverLinearVoltageWhenSummaryArrives() = runTest {
+        tearDown()
+        protocol = KingsongProtocol(scope = backgroundScope)
+        protocol.dataFlow.test {
+            protocol.decode(createBBFrame("KS-F16-105"))
+            // Smart BMS page 0x00: 1560/6000 mAh = 26 % SoC, the value the wheel itself shows.
+            protocol.decode(
+                createBmsPage00Frame(
+                    messageType = 0xF1,
+                    bmsVoltageRaw = 10600,
+                    bmsCurrentRaw = 0,
+                    remainingCapacity = 1560,
+                    factoryCapacity = 6000,
+                    cycles = 10
+                )
+            )
+            protocol.decode(createA9Frame(voltageRaw = 10600))
+            assertEquals(26, awaitItem().batteryLevel)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -510,6 +548,7 @@ class KingsongProtocolTest {
         assertEquals(20, KingsongProtocol.seriesCellsForModel("KS-16X"))
         assertEquals(16, KingsongProtocol.seriesCellsForModel("KS-16"))
         assertEquals(30, KingsongProtocol.seriesCellsForModel("KS-S22"))
+        assertEquals(30, KingsongProtocol.seriesCellsForModel("KS-F16"))
         assertNull(KingsongProtocol.seriesCellsForModel("unknown"))
         assertEquals(16, KingsongProtocol.seriesCellsForVoltage(60.0))
         assertEquals(20, KingsongProtocol.seriesCellsForVoltage(76.0))
@@ -517,6 +556,9 @@ class KingsongProtocolTest {
         assertEquals(30, KingsongProtocol.seriesCellsForVoltage(122.61))
         assertEquals(100, KingsongProtocol.batteryPercentFromVoltage(84.0, 20))
         assertEquals(0, KingsongProtocol.batteryPercentFromVoltage(60.0, 20))
+        // Li-ion curve mid-range: 3.533 V/cell sits between 3.55 V (20 %) and 3.50 V (15 %).
+        assertEquals(18, KingsongProtocol.batteryPercentFromVoltage(106.0, 30))
+        assertEquals(46, KingsongProtocol.batteryPercentFromVoltage(76.0, 20))
     }
 
     @Test
