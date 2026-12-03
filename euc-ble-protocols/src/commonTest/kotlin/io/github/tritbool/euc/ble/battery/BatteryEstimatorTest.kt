@@ -8,8 +8,9 @@
 
 package io.github.tritbool.euc.ble.battery
 
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class BatteryEstimatorTest {
 
@@ -57,8 +58,8 @@ class BatteryEstimatorTest {
     fun bmsGaugeSocDerivesFromRemainingOverFactoryCapacity() {
         assertEquals(26, BatteryEstimator.bmsGaugeSoc(1560, 6000))
         assertEquals(100, BatteryEstimator.bmsGaugeSoc(6000, 6000))
-        assertEquals(null, BatteryEstimator.bmsGaugeSoc(1560, 0))
-        assertEquals(null, BatteryEstimator.bmsGaugeSoc(null, 6000))
+        assertNull(BatteryEstimator.bmsGaugeSoc(1560, 0))
+        assertNull(BatteryEstimator.bmsGaugeSoc(null, 6000))
     }
 
     @Test
