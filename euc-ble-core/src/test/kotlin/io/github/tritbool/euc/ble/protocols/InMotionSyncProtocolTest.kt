@@ -270,4 +270,108 @@ class InMotionSyncProtocolTest {
         assertFalse(engine.canSendCommand(lock))
         assertEquals(AuthenticationState.UNKNOWN, engine.getSecurityState().authentication)
     }
+
+    @Test
+    fun `legacy V1 dialect encodes the eucplanet command set with CAN framing`() {
+        val engine = InMotionSyncProtocol(clock)
+        engine.setDialect(1)
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1601A5550FB200000005000000080500003F5555"),
+            engine.createCommand(CommandType.POWER_OFF)
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1501A5550F010000005898000008050000785555"),
+            engine.createCommand(CommandType.SET_SPEED_LIMIT, CommandValue.Integer(39))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1501A5550F0A0000000100000008050000925555"),
+            engine.createCommand(CommandType.SET_RIDE_MODE, CommandValue.Integer(1))
+        )
+        // Sensitivity 100 -> ((100 + 28) << 5) = 0x1000, little-endian in slots 4..5.
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1501A5550F0600000000100000080500009D5555"),
+            engine.createCommand(CommandType.SET_PEDAL_SENSITIVITY, CommandValue.Integer(100))
+        )
+        // -3.2 deg -> (-32 * 65536 / 10) = -209715 as a 32-bit little-endian value.
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1501A5550F00000000CDCCFCFF080500001B5555"),
+            engine.createCommand(CommandType.SET_PEDAL_ANGLE, CommandValue.Integer(-32))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA0A06A5550F8813000000000000080500001C5555"),
+            engine.createCommand(CommandType.SPEAKER_VOLUME, CommandValue.Integer(50))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1601A5550FB20000000F00000008050000495555"),
+            engine.createCommand(CommandType.SET_DRL, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1601A5550FB200000010000000080500004A5555"),
+            engine.createCommand(CommandType.SET_DRL, CommandValue.Toggle(false))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1901A5550F3254769800000000080500001F5555"),
+            engine.createCommand(CommandType.CALIBRATE)
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA2E01A5550F000000000000000008050000A05555"),
+            engine.createCommand(CommandType.SET_HANDLE_BUTTON, CommandValue.Toggle(true))
+        )
+        // The V1 dialect has no V2 extended-routing setters: they must stay empty.
+        assertTrue(engine.createCommand(CommandType.SET_AUTO_HEADLIGHT, CommandValue.Toggle(true)).isEmpty())
+        assertTrue(engine.createCommand(CommandType.SET_STANDBY_DELAY, CommandValue.Integer(60)).isEmpty())
+    }
+
+    @Test
+    fun `identified V9 encodes the extended-routing toggles from the eucplanet setters`() {
+        val engine = InMotionSyncProtocol(clock)
+        engine.setDialect(2)
+        engine.onNotification(identity)
+        engine.drainOutputs()
+        // Standby delay 3600 s -> u16 big-endian 0x0E10.
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1606022160280E1065"),
+            engine.createCommand(CommandType.SET_STANDBY_DELAY, CommandValue.Integer(3600))
+        )
+        // Handle button is inverted on the wire: 0x00 enables, 0x01 disables.
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA16050221602E007E"),
+            engine.createCommand(CommandType.SET_HANDLE_BUTTON, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA16050221602E017F"),
+            engine.createCommand(CommandType.SET_HANDLE_BUTTON, CommandValue.Toggle(false))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA16050221602F017E"),
+            engine.createCommand(CommandType.SET_AUTO_HEADLIGHT, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA16050221602F007F"),
+            engine.createCommand(CommandType.SET_AUTO_HEADLIGHT, CommandValue.Toggle(false))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1605022160240175"),
+            engine.createCommand(CommandType.SET_SPEED_CLAMP, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1605022160320163"),
+            engine.createCommand(CommandType.SET_TRANSPORT_MODE, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1605022160380169"),
+            engine.createCommand(CommandType.SET_QUIET_MODE, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1605022160430112"),
+            engine.createCommand(CommandType.SET_FAN, CommandValue.Toggle(true))
+        )
+        assertArrayEquals(
+            ByteUtils.hexToBytes("AAAA1605022160450114"),
+            engine.createCommand(CommandType.SET_BERM_ANGLE, CommandValue.Toggle(true))
+        )
+        engine.resetSession()
+        // Without an identified P6/V9, the extended-routing toggles stay empty.
+        assertTrue(engine.createCommand(CommandType.SET_AUTO_HEADLIGHT, CommandValue.Toggle(true)).isEmpty())
+    }
 }

@@ -164,6 +164,10 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         private const val V1_CAN_FAST_INFO = 0x0F550113
         private const val V1_CAN_HEADLIGHT = 0x0F55010D
         private const val V1_CAN_REMOTE_CTRL = 0x0F550116
+        private const val V1_CAN_RIDE_MODE = 0x0F550115
+        private const val V1_CAN_CALIBRATE = 0x0F550119
+        private const val V1_CAN_HANDLE_BTN = 0x0F55012E
+        private const val V1_CAN_VOLUME = 0x0F55060A
         private const val V1_CAN_PIN = 0x0F550307
 
         private const val V1_DEFAULT_PIN = "000000"
@@ -187,18 +191,34 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
                     !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) ->
                     true
                 it.id == CommandType.SET_RIDE_MODE.name &&
-                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) ->
+                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) &&
+                    lastDetectedDialect != Dialect.LEGACY_V1 ->
                     true
                 it.id == CommandType.SET_PEDAL_SENSITIVITY.name &&
-                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) ->
+                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) &&
+                    lastDetectedDialect != Dialect.LEGACY_V1 ->
                     true
                 it.id == CommandType.SET_PEDAL_ANGLE.name &&
+                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) &&
+                    lastDetectedDialect != Dialect.LEGACY_V1 ->
+                    true
+                (it.id == CommandType.SET_DRL.name || it.id == CommandType.SPEAKER_VOLUME.name) &&
+                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) &&
+                    lastDetectedDialect != Dialect.LEGACY_V1 ->
+                    true
+                (it.id == CommandType.SET_IMPERIAL_UNITS.name || it.id == CommandType.SET_MUTE.name ||
+                    it.id == CommandType.SET_AVAS.name) &&
                     !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) ->
                     true
-                (it.id == CommandType.SET_DRL.name || it.id == CommandType.SET_IMPERIAL_UNITS.name ||
-                    it.id == CommandType.SET_MUTE.name || it.id == CommandType.SET_AVAS.name ||
-                    it.id == CommandType.SPEAKER_VOLUME.name) &&
+                (it.id == CommandType.SET_STANDBY_DELAY.name || it.id == CommandType.SET_AUTO_HEADLIGHT.name ||
+                    it.id == CommandType.SET_SPEED_CLAMP.name || it.id == CommandType.SET_TRANSPORT_MODE.name ||
+                    it.id == CommandType.SET_QUIET_MODE.name || it.id == CommandType.SET_FAN.name ||
+                    it.id == CommandType.SET_BERM_ANGLE.name) &&
                     !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) ->
+                    true
+                it.id == CommandType.SET_HANDLE_BUTTON.name &&
+                    !(lastDetectedDialect == Dialect.V2 && supportsExtendedRoutingPacks()) &&
+                    lastDetectedDialect != Dialect.LEGACY_V1 ->
                     true
                 lastDetectedDialect == Dialect.V2 && modelName == manufacturer ->
                     it.id == CommandType.LOCK.name || it.id == CommandType.UNLOCK.name
@@ -397,6 +417,16 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             else -> {}
         }
 
+    }
+
+    /**
+     * Mark the dialect as V2, but only while it is still unidentified. A wheel already
+     * confirmed as legacy V1 never emits V2 frames, so a V2-style notification must not
+     * re-identify it — otherwise the V1 command contract would flip to an unidentified-V2
+     * context mid-session and every V1-only setter would become unavailable.
+     */
+    private fun markV2Detected() {
+        if (lastDetectedDialect == Dialect.UNKNOWN) lastDetectedDialect = Dialect.V2
     }
 
     // BLEManager matches each pending query before decode. Share framing, not parsing,
@@ -712,7 +742,7 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             // against a real V9 capture).
             EXTENDED_ROUTING_MCU_ADDRESS -> {
                 if (flags == FLAG_EXTENDED) {
-                    lastDetectedDialect = Dialect.V2
+                    markV2Detected()
                     parseExtendedRoutingResponse(payload)
                 } else {
                     null
@@ -720,33 +750,33 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             }
 
             COMMAND_MAIN_INFO -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 parseMainInfo(payload)
                 hasSeenV2MainInfo = true
                 null
             }
 
             COMMAND_TOTAL_STATS -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 parseTotalStats(payload)
                 null
             }
 
             COMMAND_REAL_TIME_INFO -> parseRealTime(payload, frame)
                 ?.also {
-                    lastDetectedDialect = Dialect.V2
+                    markV2Detected()
                     hasSeenV2Realtime = true
                 }
                 ?.withStatusPageReadback()
 
             COMMAND_BATTERY_INFO -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 parseBatteryInfo(payload)
                 null
             }
 
             in V14_BMS_PACK_ADDRESSES -> {
-                lastDetectedDialect = Dialect.V2
+                markV2Detected()
                 if (supportsExtendedRoutingPacks()) {
                     if (flags == FLAG_EXTENDED) parseP6Pack(command, payload)
                 } else {
@@ -1792,6 +1822,89 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             CommandType.BEEP -> buildV1HornFrame()
             CommandType.LOCK -> buildV1LockFrame(true)
             CommandType.UNLOCK -> buildV1LockFrame(false)
+            CommandType.POWER_OFF -> buildV1Frame(
+                V1_CAN_REMOTE_CTRL,
+                byteArrayOf(0xB2.toByte(), 0, 0, 0, 0x05, 0, 0, 0)
+            )
+            CommandType.SET_SPEED_LIMIT -> {
+                // Tiltback speed, CAN 0x0F550115 sub 0x01: u16 LITTLE-endian of (km/h * 1000)
+                // in slots 4..5. A real V8S readback confirmed the little-endian layout.
+                val kmh = (value as? CommandValue.Integer)?.value ?: return byteArrayOf()
+                val raw = (kmh * 1000).coerceIn(0, 0xFFFF)
+                buildV1Frame(
+                    V1_CAN_RIDE_MODE,
+                    byteArrayOf(0x01, 0, 0, 0, (raw and 0xFF).toByte(), ((raw shr 8) and 0xFF).toByte(), 0, 0)
+                )
+            }
+            CommandType.SET_RIDE_MODE -> {
+                // Ride mode, sub 0x0A: 1 = classic (offroad), 0 = comfort (commuting).
+                val offroad = when (value) {
+                    is CommandValue.Toggle -> value.value
+                    is CommandValue.Integer -> value.value == 1
+                    else -> return byteArrayOf()
+                }
+                buildV1Frame(
+                    V1_CAN_RIDE_MODE,
+                    byteArrayOf(0x0A, 0, 0, 0, if (offroad) 0x01 else 0x00, 0, 0, 0)
+                )
+            }
+            CommandType.SET_PEDAL_SENSITIVITY -> {
+                // Pedal sensitivity, sub 0x06: u16 LITTLE-endian of ((s + 28) << 5) in slots 4..5.
+                val sensitivity = (value as? CommandValue.Integer)?.value?.coerceIn(0, 255)
+                    ?: return byteArrayOf()
+                val raw = ((sensitivity + 28) shl 5) and 0xFFFF
+                buildV1Frame(
+                    V1_CAN_RIDE_MODE,
+                    byteArrayOf(0x06, 0, 0, 0, (raw and 0xFF).toByte(), ((raw shr 8) and 0xFF).toByte(), 0, 0)
+                )
+            }
+            CommandType.SET_PEDAL_ANGLE -> {
+                // Pedal tilt, sub 0x00: 32-bit LITTLE-endian of (tenths of a degree * 65536 / 10)
+                // in slots 4..7.
+                val tenths = (value as? CommandValue.Integer)?.value ?: return byteArrayOf()
+                val raw = ((tenths.toLong() * 65_536L) / 10L).toInt()
+                buildV1Frame(
+                    V1_CAN_RIDE_MODE,
+                    byteArrayOf(
+                        0, 0, 0, 0,
+                        (raw and 0xFF).toByte(),
+                        ((raw ushr 8) and 0xFF).toByte(),
+                        ((raw ushr 16) and 0xFF).toByte(),
+                        ((raw ushr 24) and 0xFF).toByte()
+                    )
+                )
+            }
+            CommandType.SPEAKER_VOLUME -> {
+                // Speaker volume, CAN 0x0F55060A: u16 LITTLE-endian of (percent * 100).
+                val percent = (value as? CommandValue.Integer)?.value?.coerceIn(0, 100)
+                    ?: return byteArrayOf()
+                val raw = (percent * 100).coerceAtMost(0xFFFF)
+                buildV1Frame(
+                    V1_CAN_VOLUME,
+                    byteArrayOf((raw and 0xFF).toByte(), ((raw shr 8) and 0xFF).toByte(), 0, 0, 0, 0, 0, 0)
+                )
+            }
+            CommandType.SET_DRL -> {
+                // Decorative under-glow LED, remote-control group sub 0x0F (on) / 0x10 (off)
+                // on the V8/V10 family and Glide 3; other firmwares ignore the frame.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildV1Frame(
+                    V1_CAN_REMOTE_CTRL,
+                    byteArrayOf(0xB2.toByte(), 0, 0, 0, if (on) 0x0F else 0x10, 0, 0, 0)
+                )
+            }
+            CommandType.CALIBRATE -> buildV1Frame(
+                V1_CAN_CALIBRATE,
+                byteArrayOf(0x32, 0x54, 0x76, 0x98.toByte(), 0, 0, 0, 0)
+            )
+            CommandType.SET_HANDLE_BUTTON -> {
+                // Handle / lift sensor button: 0x00 enables, 0x01 disables.
+                val enabled = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildV1Frame(
+                    V1_CAN_HANDLE_BTN,
+                    byteArrayOf(if (enabled) 0x00 else 0x01, 0, 0, 0, 0, 0, 0, 0)
+                )
+            }
             CommandType.CUSTOM -> (value as? CommandValue.Bytes)?.copyBytes() ?: byteArrayOf()
             else -> byteArrayOf()
         }
@@ -2059,6 +2172,82 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
                     if (offroad) byteArrayOf(comfort.toByte(), percent.toByte())
                     else byteArrayOf(percent.toByte(), classic.toByte())
                 )
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_STANDBY_DELAY -> if (supportsExtendedRoutingPacks()) {
+                // Idle auto-poweroff delay (eucplanet v2SetStandbyDelay): opcode 0x28 with a
+                // u16 BIG-endian seconds value; the app encodes minutes x 60 on the wire.
+                val seconds = (value as? CommandValue.Integer)?.value?.coerceIn(0, 0xFFFF)
+                    ?: return byteArrayOf()
+                buildExtendedRoutingCommand(
+                    0x28,
+                    byteArrayOf(((seconds shr 8) and 0xFF).toByte(), (seconds and 0xFF).toByte())
+                )
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_HANDLE_BUTTON -> if (supportsExtendedRoutingPacks()) {
+                // Handle-button lock (eucplanet v2SetHandleButton): opcode 0x2E, INVERTED on
+                // the wire — 0x00 enables the button, 0x01 disables it.
+                val enabled = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x2E, byteArrayOf(if (enabled) 0x00 else 0x01))
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_AUTO_HEADLIGHT -> if (supportsExtendedRoutingPacks()) {
+                // Automatic headlight (eucplanet setP6AutoHeadlight): opcode 0x2F, `2f 01` = on /
+                // `2f 00` = off, verified against the final P6 capture. Independent of the
+                // manual headlight at opcode 0x50.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x2F, byteArrayOf(if (on) 0x01 else 0x00))
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_SPEED_CLAMP -> if (supportsExtendedRoutingPacks()) {
+                // Speed clamp at 25 km/h (eucplanet setP6SpeedClamp25): opcode 0x24 with a
+                // bool byte, from the InMotion app's General Settings switch.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x24, byteArrayOf(if (on) 0x01 else 0x00))
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_TRANSPORT_MODE -> if (supportsExtendedRoutingPacks()) {
+                // Transport mode (eucplanet v2SetTransportMode): opcode 0x32 with a bool
+                // byte; enables the sub-50W limp limit for moving the wheel.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x32, byteArrayOf(if (on) 0x01 else 0x00))
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_QUIET_MODE -> if (supportsExtendedRoutingPacks()) {
+                // Quiet fan mode (eucplanet v2SetQuietMode): opcode 0x38 with a bool byte.
+                // Advertised for the V14g/V14s; other firmwares may ignore the frame.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x38, byteArrayOf(if (on) 0x01 else 0x00))
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_FAN -> if (supportsExtendedRoutingPacks()) {
+                // Cooling fan override (eucplanet v2SetFan): opcode 0x43 with a bool byte.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x43, byteArrayOf(if (on) 0x01 else 0x00))
+            } else {
+                byteArrayOf()
+            }
+
+            CommandType.SET_BERM_ANGLE -> if (supportsExtendedRoutingPacks()) {
+                // Berm-angle / lean-assist mode (eucplanet v2SetBermAngleMode): opcode 0x45
+                // with a bool byte.
+                val on = (value as? CommandValue.Toggle)?.value ?: return byteArrayOf()
+                buildExtendedRoutingCommand(0x45, byteArrayOf(if (on) 0x01 else 0x00))
             } else {
                 byteArrayOf()
             }
