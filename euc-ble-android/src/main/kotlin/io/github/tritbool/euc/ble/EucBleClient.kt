@@ -14,6 +14,7 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.RequiresPermission
+import io.github.tritbool.euc.ble.battery.BatteryEstimationMode
 import io.github.tritbool.euc.ble.core.AndroidLogger
 import io.github.tritbool.euc.ble.core.BLEConstants
 import io.github.tritbool.euc.ble.core.BLEManager
@@ -241,6 +242,14 @@ class EucBleClient(
      * for manual selection via [selectProtocol] or [forceProtocol].
      */
     fun getRegisteredProtocols(): List<EUCProtocol> = bleManager.getRegisteredProtocols()
+
+    /**
+     * Chooses how every wheel's battery percentage is estimated when the wheel does not
+     * report one itself (smart-BMS gauge, Li-ion voltage curve, or legacy linear).
+     */
+    fun setBatteryEstimationMode(mode: BatteryEstimationMode) {
+        bleManager.setBatteryEstimationMode(mode)
+    }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun selectProtocol(protocol: EUCProtocol): Boolean {

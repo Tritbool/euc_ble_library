@@ -10,7 +10,6 @@ package io.github.tritbool.euc.ble.protocols
 
 import io.github.tritbool.euc.ble.core.EucClock
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 class NosfetSyncProtocol(clock: EucClock) :
     LeaperkimSyncProtocol(clock) {
@@ -73,13 +72,14 @@ class NosfetSyncProtocol(clock: EucClock) :
         }
     }
 
-    override fun estimateBatteryPercent(voltageRaw: Int, majorVersion: Int): Int {
-        val battery = when (majorVersion) {
-            43 -> ((voltageRaw - 9600) / (12525.0 - 9600.0) * 100.0)
-            42, 44 -> ((voltageRaw - 11520) / (15030.0 - 11520.0) * 100.0)
-            else -> ((voltageRaw - 9600) / (12525.0 - 9600.0) * 100.0)
-        }
-        return battery.roundToInt().coerceIn(0, 100)
+    override fun seriesCellsForVersion(majorVersion: Int): Int = when (majorVersion) {
+        42, 44 -> 36
+        else -> 30
+    }
+
+    override fun legacyRangeForVersion(majorVersion: Int): Pair<Double, Double> = when (majorVersion) {
+        42, 44 -> 11520.0 to 15030.0
+        else -> 9600.0 to 12525.0
     }
 
     override fun bmsCellCount(majorVersion: Int?): Int = when (majorVersion) {

@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
 import io.github.tritbool.euc.ble.core.EucUuid
 import io.github.tritbool.euc.ble.protocols.toCommandValue
 
@@ -190,6 +191,9 @@ class ProtocolSessionDriver(
     override fun isDeviceReady(data: EUCData): Boolean = call { protocol.isDeviceReady(data) }
     override fun getBMSData(): List<BMSData>? = call { protocol.getBMSData() }
     override fun getDiagnosticLogTransfer(): DiagnosticLogTransfer? = call { protocol.getDiagnosticLogTransfer() }
+    override var batteryEstimator: BatteryEstimator
+        get() = call { protocol.batteryEstimator }
+        set(value) { call { protocol.batteryEstimator = value } }
 
     private inline fun <T> call(block: () -> T): T = lock.withLock {
         val result = block()

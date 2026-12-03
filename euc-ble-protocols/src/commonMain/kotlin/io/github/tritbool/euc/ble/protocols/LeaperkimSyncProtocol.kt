@@ -18,9 +18,10 @@ import io.github.tritbool.euc.ble.models.BMSData
 import io.github.tritbool.euc.ble.models.DiagnosticLogTransfer
 import io.github.tritbool.euc.ble.models.EUCData
 import io.github.tritbool.euc.ble.models.resolveBmsChargingState
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
 import io.github.tritbool.euc.ble.core.EucUuid as UUID
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Leaperkim/Veteran protocol implementation based on WheelLog raw frame behavior.
@@ -278,11 +279,7 @@ open class LeaperkimSyncProtocol(private val clock: EucClock) : SyncEucProtocol 
             if (soc in 0..100) lastOryxBatterySoc = soc
         }
         val model = modelByMajorVersion(majorVersion)
-        val battery = if (majorVersion == 8 && lastOryxBatterySoc in 0..100) {
-            lastOryxBatterySoc
-        } else {
-            estimateBatteryPercent(voltageRaw, majorVersion)
-        }
+        val battery = estimateBatteryPercent(voltageRaw, majorVersion)
 
         val tripDistanceKm = decodeDistanceKm(frame, 8)
         val totalDistanceKm = decodeDistanceKm(frame, 12)
@@ -462,14 +459,35 @@ open class LeaperkimSyncProtocol(private val clock: EucClock) : SyncEucProtocol 
         }
     }
 
+    override var batteryEstimator: BatteryEstimator = BatteryEstimatorFactory.create()
+
+    /** Cells in series for a Veteran/Leaperkim major firmware version. */
+    protected open fun seriesCellsForVersion(majorVersion: Int): Int = when (majorVersion) {
+        4, 7 -> 30
+        5, 6, 9 -> 36
+        8 -> 42
+        else -> 24
+    }
+
+    /** Legacy linear raw-voltage (0.01 V) endpoints for a major firmware version. */
+    protected open fun legacyRangeForVersion(majorVersion: Int): Pair<Double, Double> = when (majorVersion) {
+        4, 7 -> 9600.0 to 12525.0
+        5, 6, 9 -> 11520.0 to 15030.0
+        8 -> 13886.0 to 17535.0
+        else -> 7935.0 to 10020.0
+    }
+
     protected open fun estimateBatteryPercent(voltageRaw: Int, majorVersion: Int): Int {
-        val battery = when (majorVersion) {
-            4, 7 -> ((voltageRaw - 9600) / (12525.0 - 9600.0) * 100.0)
-            5, 6, 9 -> ((voltageRaw - 11520) / (15030.0 - 11520.0) * 100.0)
-            8 -> ((voltageRaw - 13886) / (17535.0 - 13886.0) * 100.0)
-            else -> ((voltageRaw - 7935) / (10020.0 - 7935.0) * 100.0)
-        }
-        return battery.roundToInt().coerceIn(0, 100)
+        val series = seriesCellsForVersion(majorVersion)
+        val (minRaw, maxRaw) = legacyRangeForVersion(majorVersion)
+        // The Oryx (mVer 8) reports its own BMS state of charge; hand it to the estimator
+        // so BMS_GAUGE mode can prefer it over the voltage curve.
+        val bmsSoc = if (majorVersion == 8) lastOryxBatterySoc.takeIf { it in 0..100 } else null
+        return batteryEstimator.estimate(
+            voltageRaw / 100.0, series, bmsSoc,
+            linearMinPerCell = minRaw / 100.0 / series,
+            linearMaxPerCell = maxRaw / 100.0 / series
+        )
     }
 
     protected open fun extractMajorVersion(versionRaw: Int): Int = versionRaw / 1000

@@ -33,6 +33,8 @@ import io.github.tritbool.euc.ble.models.DiagnosticLogTransfer
 import io.github.tritbool.euc.ble.models.EUCDevice
 import io.github.tritbool.euc.ble.models.WheelSecurityEvent
 import io.github.tritbool.euc.ble.models.WheelSecurityState
+import io.github.tritbool.euc.ble.battery.BatteryEstimationMode
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
 import io.github.tritbool.euc.ble.protocols.CommandDescriptor
 import io.github.tritbool.euc.ble.protocols.CommandEncodingResult
 import io.github.tritbool.euc.ble.protocols.CommandSupport
@@ -424,6 +426,15 @@ class BLEManager internal constructor(
      * Returns all registered protocols so the caller can inspect and choose one if needed.
      */
     fun getRegisteredProtocols(): List<EUCProtocol> = protocols.toList()
+
+    /**
+     * Chooses the battery-estimation methodology applied by every registered protocol
+     * that derives the battery percentage itself.
+     */
+    fun setBatteryEstimationMode(mode: BatteryEstimationMode) {
+        val estimator = BatteryEstimatorFactory.create(mode)
+        protocols.forEach { it.batteryEstimator = estimator }
+    }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun selectProtocol(protocol: EUCProtocol): Boolean {
