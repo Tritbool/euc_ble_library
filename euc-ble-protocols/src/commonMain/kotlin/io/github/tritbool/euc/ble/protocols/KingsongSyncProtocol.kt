@@ -23,6 +23,7 @@ import io.github.tritbool.euc.ble.models.PasswordOperation
 import io.github.tritbool.euc.ble.models.PasswordOperationStatus
 import io.github.tritbool.euc.ble.models.resolveBmsChargingState
 import io.github.tritbool.euc.ble.core.EucUuid as UUID
+import kotlin.math.roundToInt
 
 /**
  * Improved KingSong protocol: tolerant parsing, header resync, header-aware frame reassembly
@@ -830,6 +831,13 @@ class KingsongSyncProtocol(
     }
 
     private fun estimateBatteryPercent(voltage: Double): Int {
+        // When the smart BMS reports remaining/factory capacity, its coulomb-gauge SoC is
+        // what the wheel itself displays; the linear voltage line overestimates the
+        // mid-range (106 V on a 30S F16 reads ~41 % linearly but ~26 % on the wheel).
+        val fromBms = bmsSummary.values
+            .filter { it.factoryCapacity > 0 }
+            .map { it.remainingCapacity * 100.0 / it.factoryCapacity }
+        if (fromBms.isNotEmpty()) return fromBms.average().roundToInt().coerceIn(0, 100)
         val fromVoltage = seriesCellsForVoltage(voltage)
         // Latch the largest pack class seen so a deeply discharged 84 V pack is not
         // later mistaken for a full 67 V one.

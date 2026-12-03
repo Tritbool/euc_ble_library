@@ -453,6 +453,42 @@ class KingsongProtocolTest {
         }
     }
 
+    @Test
+    fun batteryUsesLinearVoltageCurveForF16WhenNoBmsSummary() = runTest {
+        tearDown()
+        protocol = KingsongProtocol(scope = backgroundScope)
+        protocol.dataFlow.test {
+            protocol.decode(createBBFrame("KS-F16-105"))
+            // 106.00 V on a 30S (126 V) pack: 3.533 V/cell -> ~41 % on the linear line.
+            protocol.decode(createA9Frame(voltageRaw = 10600))
+            assertEquals(41, awaitItem().batteryLevel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun batteryPrefersBmsGaugeSocOverLinearVoltageWhenSummaryArrives() = runTest {
+        tearDown()
+        protocol = KingsongProtocol(scope = backgroundScope)
+        protocol.dataFlow.test {
+            protocol.decode(createBBFrame("KS-F16-105"))
+            // Smart BMS page 0x00: 1560/6000 mAh = 26 % SoC, the value the wheel itself shows.
+            protocol.decode(
+                createBmsPage00Frame(
+                    messageType = 0xF1,
+                    bmsVoltageRaw = 10600,
+                    bmsCurrentRaw = 0,
+                    remainingCapacity = 1560,
+                    factoryCapacity = 6000,
+                    cycles = 10
+                )
+            )
+            protocol.decode(createA9Frame(voltageRaw = 10600))
+            assertEquals(26, awaitItem().batteryLevel)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     // --- Pedal hardness (A9 byte 14, only meaningful when byte 15 is the 0xE0 marker) ---
 
     @Test
@@ -510,6 +546,7 @@ class KingsongProtocolTest {
         assertEquals(20, KingsongProtocol.seriesCellsForModel("KS-16X"))
         assertEquals(16, KingsongProtocol.seriesCellsForModel("KS-16"))
         assertEquals(30, KingsongProtocol.seriesCellsForModel("KS-S22"))
+        assertEquals(30, KingsongProtocol.seriesCellsForModel("KS-F16"))
         assertNull(KingsongProtocol.seriesCellsForModel("unknown"))
         assertEquals(16, KingsongProtocol.seriesCellsForVoltage(60.0))
         assertEquals(20, KingsongProtocol.seriesCellsForVoltage(76.0))
