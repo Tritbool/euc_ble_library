@@ -15,8 +15,11 @@ import io.github.tritbool.euc.ble.frames.FixedSizeFrameParser
 import io.github.tritbool.euc.ble.models.BMSData
 import io.github.tritbool.euc.ble.models.EUCData
 import io.github.tritbool.euc.ble.models.resolveBmsChargingState
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
 import io.github.tritbool.euc.ble.core.EucUuid as UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Gotway EUC Protocol Implementation
@@ -114,6 +117,9 @@ open class GotwaySyncProtocol(
         val FOOTER: ByteArray = BLEConstants.GOTWAY_FRAME_FOOTER
         private const val MIN_BATTERY_VOLTAGE = 52.0
         private const val MAX_BATTERY_VOLTAGE = 134.4
+
+        // Begode pack classes: 67 V, 84 V, 100 V, 134 V, 151 V, 168 V, 176 V, 210 V.
+        private val GOTWAY_SERIES_COUNTS = intArrayOf(16, 20, 24, 30, 32, 36, 40, 42, 50)
         private const val MAX_BMS_CELL_SLOTS = 56
         private val FIRMWARE_PREFIXES = listOf("GW", "JN", "CF", "BF")
         private val WRAPPED_METADATA_FIRST_BYTES =
@@ -333,6 +339,7 @@ open class GotwaySyncProtocol(
         frameParser.reset()
         outbox.clear()
         pendingWrites.clear()
+        inferredSeriesCells = null
         smartBmsCellPages.clear()
         smartBmsStreamPageCounts.clear()
         smartBmsTemperatures.clear()
@@ -650,23 +657,36 @@ open class GotwaySyncProtocol(
         )
     }
 
+    override var batteryEstimator: BatteryEstimator = BatteryEstimatorFactory.create()
+
+    // Pack classes seen on Begode/ExtremeBull hardware, used to infer the series count
+    // from voltage alone when the model name is unknown.
+    private var inferredSeriesCells: Int? = null
+
     private fun estimateBatteryLevel(voltage: Double): Int {
-        return if (voltage <= 0.0) 0
-        else {
-            val battSpecs = lastKnownModel
-                ?.let { model ->
-                    begodeBatteryVoltages.entries.firstOrNull { entry ->
-                        entry.key.equals(model, ignoreCase = true)
-                    }?.value
-                }
-            if (battSpecs != null) (((voltage - battSpecs.minVoltage) / (battSpecs.maxVoltage - battSpecs.minVoltage)) * 100.0)
-                .toInt()
-                .coerceIn(0, 100)
-            else
-                (((voltage - MIN_BATTERY_VOLTAGE) / (MAX_BATTERY_VOLTAGE - MIN_BATTERY_VOLTAGE)) * 100.0)
-                    .toInt()
-                    .coerceIn(0, 100)
-        }
+        if (voltage <= 0.0) return 0
+        val battSpecs = lastKnownModel
+            ?.let { model ->
+                begodeBatteryVoltages.entries.firstOrNull { entry ->
+                    entry.key.equals(model, ignoreCase = true)
+                }?.value
+            }
+        // Known model: pack class from its full-charge voltage. Unknown model: latch the
+        // largest pack class the voltage can reach, like the KingSong decoder does.
+        val series = battSpecs?.let { (it.maxVoltage / 4.2).roundToInt().coerceAtLeast(1) }
+            ?: run {
+                val inferred = GOTWAY_SERIES_COUNTS.firstOrNull { voltage <= it * 4.25 }
+                    ?: GOTWAY_SERIES_COUNTS.last()
+                if (inferred > (inferredSeriesCells ?: 0)) inferredSeriesCells = inferred
+                inferredSeriesCells ?: inferred
+            }
+        // The legacy per-model line is reproduced exactly by scaling its endpoints per cell.
+        val minV = battSpecs?.minVoltage ?: MIN_BATTERY_VOLTAGE
+        val maxV = battSpecs?.maxVoltage ?: MAX_BATTERY_VOLTAGE
+        return batteryEstimator.estimate(
+            voltage, series, bmsSoc = null,
+            linearMinPerCell = minV / series, linearMaxPerCell = maxV / series
+        )
     }
 
     private fun decodeBoardTemperature(tempRaw: Int): Double {

@@ -8,6 +8,8 @@
 
 package io.github.tritbool.euc.ble.protocols
 
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
 import io.github.tritbool.euc.ble.models.BMSData
 import io.github.tritbool.euc.ble.models.DiagnosticLogTransfer
 import io.github.tritbool.euc.ble.models.EUCData
@@ -50,6 +52,14 @@ typealias GattSignature = List<GattServiceSpec>
 interface EucProtocolSpec {
     /** Stable fingerprint key; independent of runtime class names and inheritance. */
     val protocolId: String get() = manufacturer
+
+    /**
+     * Estimator used to derive the battery percentage when the wheel does not report one.
+     * Defaults to the shared Li-ion/BMS-gauge estimator; protocols may override to store it.
+     */
+    var batteryEstimator: BatteryEstimator
+        get() = BatteryEstimatorFactory.create()
+        set(value) {}
 
     /** More specific dialect/family implementations may refine this protocol identity. */
     val parentProtocolId: String? get() = null

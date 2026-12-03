@@ -22,6 +22,9 @@ import io.github.tritbool.euc.ble.models.WheelSecurityEvent
 import io.github.tritbool.euc.ble.models.PasswordOperation
 import io.github.tritbool.euc.ble.models.PasswordOperationStatus
 import io.github.tritbool.euc.ble.models.resolveBmsChargingState
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
+import io.github.tritbool.euc.ble.battery.BatteryEstimationMode
 import io.github.tritbool.euc.ble.core.EucUuid as UUID
 import kotlin.math.roundToInt
 
@@ -376,18 +379,8 @@ class KingsongSyncProtocol(
         const val PASSWORD_OPERATION_TIMEOUT_MS = 3000L
         private const val PASSWORD_TIMER = "kingsong.password"
 
-        // KingSong never transmits a battery percentage; without smart-BMS data it is
-        // derived from the per-cell pack voltage on a Li-ion (NMC) discharge curve.
-        // A single linear 3.10 V (0 %) .. 4.15 V (100 %) line overestimated the
-        // mid-range: 106 V on a 30S pack read ~41 % while the wheel's gauge shows ~26 %.
-        private val LI_ION_V_PER_CELL = doubleArrayOf(
-            4.20, 4.15, 4.10, 4.05, 4.00, 3.95, 3.90, 3.85, 3.80, 3.75,
-            3.70, 3.65, 3.60, 3.55, 3.50, 3.45, 3.40, 3.35, 3.30, 3.20, 3.10
-        )
-        private val LI_ION_SOC = doubleArrayOf(
-            100.0, 96.0, 91.0, 85.0, 78.0, 70.0, 62.0, 54.0, 46.0, 39.0,
-            33.0, 28.0, 24.0, 20.0, 15.0, 11.0, 7.0, 4.0, 2.0, 0.5, 0.0
-        )
+        // KingSong never transmits a battery percentage; it goes through the shared
+        // [BatteryEstimator] (smart-BMS gauge SoC when available, Li-ion curve otherwise).
         private const val MAX_PLAUSIBLE_DISTANCE_KM = 1_000_000.0
 
         // Upper bound per cell used to infer the pack class from voltage alone.
@@ -422,26 +415,8 @@ class KingsongSyncProtocol(
                 ?: KNOWN_SERIES_COUNTS.last()
         }
 
-        fun batteryPercentFromVoltage(voltage: Double, seriesCells: Int): Int {
-            if (voltage <= 0.0 || seriesCells <= 0) return 0
-            return liIonSocPerCell(voltage / seriesCells).toInt().coerceIn(0, 100)
-        }
-
-        /** Piecewise-linear SoC for one NMC cell at [vPerCell] volts. */
-        private fun liIonSocPerCell(vPerCell: Double): Double {
-            if (vPerCell >= LI_ION_V_PER_CELL.first()) return 100.0
-            if (vPerCell <= LI_ION_V_PER_CELL.last()) return 0.0
-            for (i in 1 until LI_ION_V_PER_CELL.size) {
-                val vLow = LI_ION_V_PER_CELL[i]
-                val vHigh = LI_ION_V_PER_CELL[i - 1]
-                if (vPerCell in vLow..vHigh) {
-                    val pLow = LI_ION_SOC[i]
-                    val pHigh = LI_ION_SOC[i - 1]
-                    return pLow + (vPerCell - vLow) * (pHigh - pLow) / (vHigh - vLow)
-                }
-            }
-            return 0.0
-        }
+        fun batteryPercentFromVoltage(voltage: Double, seriesCells: Int): Int =
+            BatteryEstimator(BatteryEstimationMode.LI_ION_CURVE).estimate(voltage, seriesCells)
     }
 
     private fun parseFrame(data: ByteArray): EUCData? {
@@ -850,14 +825,15 @@ class KingsongSyncProtocol(
         return ((nowMs - start) / 1000L).coerceAtLeast(0L)
     }
 
+    override var batteryEstimator: BatteryEstimator = BatteryEstimatorFactory.create()
+
     private fun estimateBatteryPercent(voltage: Double): Int {
-        // When the smart BMS reports remaining/factory capacity, its coulomb-gauge SoC is
-        // what the wheel itself displays; the linear voltage line overestimates the
-        // mid-range (106 V on a 30S F16 reads ~41 % linearly but ~26 % on the wheel).
+        // The smart-BMS coulomb-gauge SoC is what the wheel itself displays; the voltage
+        // curve is only a fallback (the old linear line overestimated the mid-range).
         val fromBms = bmsSummary.values
             .filter { it.factoryCapacity > 0 }
             .map { it.remainingCapacity * 100.0 / it.factoryCapacity }
-        if (fromBms.isNotEmpty()) return fromBms.average().roundToInt().coerceIn(0, 100)
+        val bmsSoc = if (fromBms.isNotEmpty()) fromBms.average().roundToInt() else null
         val fromVoltage = seriesCellsForVoltage(voltage)
         // Latch the largest pack class seen so a deeply discharged 84 V pack is not
         // later mistaken for a full 67 V one.
@@ -865,7 +841,7 @@ class KingsongSyncProtocol(
             inferredSeriesCells = fromVoltage
         }
         val series = seriesCellsForModel(lastKnownModel) ?: inferredSeriesCells ?: return 0
-        return batteryPercentFromVoltage(voltage, series)
+        return batteryEstimator.estimate(voltage, series, bmsSoc)
     }
 
     private fun processFrame(frame: ByteArray) {

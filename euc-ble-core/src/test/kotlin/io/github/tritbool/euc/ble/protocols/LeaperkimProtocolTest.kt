@@ -89,7 +89,7 @@ class LeaperkimProtocolTest {
             assertEquals(54.321, telemetry.distance, 0.001)
             assertEquals(65.432, telemetry.totalDistance ?: -1.0, 0.001)
             assertEquals("007.0.01", telemetry.firmwareVersion)
-            assertEquals(100, telemetry.batteryLevel)
+            assertEquals(97, telemetry.batteryLevel)
             assertTrue(telemetry.isCharging)
             cancelAndIgnoreRemainingEvents()
         }

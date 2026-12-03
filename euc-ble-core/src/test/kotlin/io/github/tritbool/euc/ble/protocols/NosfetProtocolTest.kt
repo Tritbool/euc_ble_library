@@ -65,7 +65,7 @@ class NosfetProtocolTest {
             assertEquals("Nosfet", telemetry.manufacturer)
             assertEquals("Nosfet Aero", telemetry.model)
             assertEquals("043.0.01", telemetry.firmwareVersion)
-            assertEquals(100, telemetry.batteryLevel)
+            assertEquals(97, telemetry.batteryLevel)
             assertEquals(39.0, telemetry.speed, 0.000001)
             assertEquals(54.321, telemetry.distance, 0.000001)
             assertEquals(65.432, telemetry.totalDistance ?: -1.0, 0.000001)
@@ -158,7 +158,7 @@ class NosfetProtocolTest {
             val telemetry = awaitItem()
             assertEquals("Nosfet Aeon", telemetry.model)
             assertEquals("044.2.50", telemetry.firmwareVersion)
-            assertEquals(86, telemetry.batteryLevel)
+            assertEquals(82, telemetry.batteryLevel)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -171,7 +171,7 @@ class NosfetProtocolTest {
             val telemetry = awaitItem()
             assertEquals("Nosfet Apex", telemetry.model)
             assertEquals("042.2.54", telemetry.firmwareVersion)
-            assertEquals(86, telemetry.batteryLevel)
+            assertEquals(82, telemetry.batteryLevel)
             cancelAndIgnoreRemainingEvents()
         }
     }

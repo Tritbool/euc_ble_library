@@ -19,6 +19,8 @@ import io.github.tritbool.euc.ble.models.WheelSecurityEvent
 import io.github.tritbool.euc.ble.models.WheelSecurityState
 import io.github.tritbool.euc.ble.models.AuthenticationState
 import io.github.tritbool.euc.ble.models.resolveBmsChargingState
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
 import io.github.tritbool.euc.ble.core.EucUuid as UUID
 import kotlin.math.roundToInt
 
@@ -26,6 +28,8 @@ import kotlin.math.roundToInt
  * Single InMotion protocol entrypoint with auto-detected internal dialects (legacy V1 and V2).
  */
 class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
+
+    override var batteryEstimator: BatteryEstimator = BatteryEstimatorFactory.create()
 
     override fun hasSpeedMeasurement(data: EUCData): Boolean = true
 
@@ -872,8 +876,12 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         val battery = if (frame.size > LEGACY_BATTERY_OFFSET) {
             (frame[LEGACY_BATTERY_OFFSET].toInt() and 0xFF).coerceIn(0, 100)
         } else {
-            (((voltage - LEGACY_BATTERY_BASE_VOLTAGE) / LEGACY_BATTERY_VOLTAGE_RANGE) * 100.0).roundToInt()
-                .coerceIn(0, 100)
+            // Legacy V1 frames without a battery byte: 20S pack, legacy line 55..85 V.
+            batteryEstimator.estimate(
+                voltage, seriesCells = 20, bmsSoc = null,
+                linearMinPerCell = LEGACY_BATTERY_BASE_VOLTAGE / 20,
+                linearMaxPerCell = (LEGACY_BATTERY_BASE_VOLTAGE + LEGACY_BATTERY_VOLTAGE_RANGE) / 20
+            )
         }
 
         val temperature = ByteUtils.tryGetSignedByte(frame, LEGACY_TEMP_OFFSET)?.toDouble() ?: 0.0

@@ -14,6 +14,8 @@ import io.github.tritbool.euc.ble.core.EucClock
 import io.github.tritbool.euc.ble.models.BMSData
 import io.github.tritbool.euc.ble.models.EUCData
 import io.github.tritbool.euc.ble.models.resolveBmsChargingState
+import io.github.tritbool.euc.ble.battery.BatteryEstimator
+import io.github.tritbool.euc.ble.battery.BatteryEstimatorFactory
 import io.github.tritbool.euc.ble.core.EucUuid as UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -563,8 +565,14 @@ class NinebotSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         return ((nowMs - start) / 1000L).coerceAtLeast(0L)
     }
 
+    override var batteryEstimator: BatteryEstimator = BatteryEstimatorFactory.create()
+
     private fun estimateBatteryPercent(voltage: Double): Int {
-        return (((voltage - 52.0) / (84.0 - 52.0)) * 100.0).toInt().coerceIn(0, 100)
+        // Ninebot Z-series is a 20S (84 V) pack; the legacy line was 52..84 V.
+        return batteryEstimator.estimate(
+            voltage, seriesCells = 20, bmsSoc = null,
+            linearMinPerCell = 52.0 / 20, linearMaxPerCell = 84.0 / 20
+        )
     }
 
     override fun createCommand(commandType: CommandType, value: CommandValue): ByteArray {
