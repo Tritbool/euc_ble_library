@@ -40,9 +40,23 @@ plugins {
     id("org.sonarqube") version "7.5.0.8588"
 }
 
+val newVersion = providers.gradleProperty("newVersion").orNull
+
+if (newVersion != null) {
+    require(Regex("\\d+\\.\\d+\\.\\d+(-[\\w.]+)?").matches(newVersion)) {
+        "Invalid -PnewVersion=$newVersion, expected a semver-like value such as 1.4.0"
+    }
+    val gradleProperties = rootProject.file("gradle.properties")
+    gradleProperties.writeText(
+        gradleProperties.readText()
+            .replace(Regex("(?m)^libraryVersion=.*$"), "libraryVersion=$newVersion")
+            .replace(Regex("(?m)^(#  \\* euc_ble_library — version )\\d+\\.\\d+\\.\\d+"), "\$1$newVersion")
+    )
+}
+
 allprojects {
     group = "io.github.tritbool"
-    version = providers.gradleProperty("libraryVersion").get()
+    version = newVersion ?: providers.gradleProperty("libraryVersion").get()
 
     plugins.withType<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin> {
         extensions.configure<org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec> {
@@ -52,6 +66,19 @@ allprojects {
 }
 
 val includeAndroid = providers.gradleProperty("euc.includeAndroid").getOrElse("true").toBoolean()
+
+tasks.register("bumpVersion") {
+    group = "publishing"
+    description = "Bumps libraryVersion in gradle.properties and regenerates the Kotlin/JS package lock. Usage: ./gradlew bumpVersion -PnewVersion=1.4.0"
+    if (newVersion != null) {
+        dependsOn("kotlinUpgradePackageLock")
+    }
+    doLast {
+        require(newVersion != null) {
+            "Missing -PnewVersion, e.g.: ./gradlew bumpVersion -PnewVersion=1.4.0"
+        }
+    }
+}
 
 dependencies {
     dokka(project(":euc-ble-protocols"))
