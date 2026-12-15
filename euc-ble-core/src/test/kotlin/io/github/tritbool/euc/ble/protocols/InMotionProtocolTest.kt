@@ -385,29 +385,27 @@ class InMotionProtocolTest {
         }
     }
 
-    private fun buildP6RealtimePayload(tirePressureKpa: Int): ByteArray {
+    private fun buildP6ExtendedRealtimePayload(tirePressureKpa: Int): ByteArray {
         require(tirePressureKpa in 0..0xFFFF)
 
-        return ByteArray(80).apply {
-            // payload[0..1]: tension minimale valide = 220.00 V
+        // Préfixe de routage étendu `02 87` + enregistrement `01 00`
+        // (voir parseExtendedRoutingResponse), puis le corps de 80 octets.
+        return byteArrayOf(0x02, 0x87.toByte(), 0x01, 0x00) + ByteArray(80).apply {
             this[0] = 0xF0.toByte()
             this[1] = 0x55.toByte()
 
-            // payload[20..21] et [22..23]: deux SOC à 80.00 %.
-            // La P6 calcule le SOC comme leur moyenne.
+            // body[20..21] et [22..23] du flux étendu: deux SOC à 80.00 %.
             this[20] = 0x40.toByte()
             this[21] = 0x1F.toByte()
             this[22] = 0x40.toByte()
             this[23] = 0x1F.toByte()
 
-            // payload[58] et [59]: 25 °C avec l’encodage uint8 offset-80.
-            this[58] = 0xC9.toByte()
-            this[59] = 0xC9.toByte()
+            // body[30..32] du flux étendu: 20 °C (MOS, moteur, carte), encodage offset-80.
+            this[30] = 0xC4.toByte()
+            this[31] = 0xC9.toByte()
+            this[32] = 0xC4.toByte()
 
-            // payload[74]: mode actif, sans flag de charge.
-            this[74] = 0x01.toByte()
-
-            // payload[78..79]: uint16 little-endian, en kPa.
+            // body[78..79] du flux étendu: uint16 little-endian, en kPa.
             this[78] = (tirePressureKpa and 0xFF).toByte()
             this[79] = ((tirePressureKpa ushr 8) and 0xFF).toByte()
         }
@@ -417,13 +415,14 @@ class InMotionProtocolTest {
     fun p6RealtimeDecodesRelayedTpmsPressureInKpa() {
         protocol.decode(buildCarTypeFrame(series = 13, type = 1)) // P6
 
-        val payload = buildP6RealtimePayload(tirePressureKpa = 201)
-        val frame = buildV2ResponseFrame(flag = 0x14, command = 0x04, payload = payload)
+        val payload = buildP6ExtendedRealtimePayload(tirePressureKpa = 201)
+        val frame = buildV2ResponseFrame(flag = 0x16, command = 0x21, payload = payload)
 
         val data = protocol.decode(frame)
 
         assertNotNull(data)
         assertEquals("InMotion P6", data!!.model)
+        assertEquals(80, data.batteryLevel)
         assertEquals(201.0, data.tirePressureKpa ?: -1.0, 0.001)
     }
 
@@ -431,8 +430,8 @@ class InMotionProtocolTest {
     fun nonP6RealtimeDoesNotExposeTpmsPressure() {
         protocol.decode(buildCarTypeFrame(series = 12, type = 1)) // V9
 
-        val payload = buildP6RealtimePayload(tirePressureKpa = 201)
-        val frame = buildV2ResponseFrame(flag = 0x14, command = 0x04, payload = payload)
+        val payload = buildP6ExtendedRealtimePayload(tirePressureKpa = 201)
+        val frame = buildV2ResponseFrame(flag = 0x16, command = 0x21, payload = payload)
 
         val data = protocol.decode(frame)
 
@@ -464,8 +463,9 @@ class InMotionProtocolTest {
         assertEquals("InMotion P6", data!!.model)
         assertNotNull(data.phaseCurrent)
         assertEquals(9.70 / 0.586, data.phaseCurrent!!, 0.05)
-        assertEquals(25.0, data.temperature, 0.01)
-        assertEquals(80.0, data.motorTemperature ?: -1.0, 0.01)
+        assertEquals(58, data.batteryLevel)
+        assertEquals(29.0, data.temperature, 0.01)
+        assertEquals(25.0, data.motorTemperature ?: -1.0, 0.01)
         assertEquals(30.0, data.imuTemperature ?: -1.0, 0.01)
     }
 

@@ -1192,6 +1192,13 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         val boardTemp = decodeTemperature(body[32])
         val imuTemp = ByteUtils.tryGetUnsignedByte(body, 28)
             ?.let { decodeTemperature(it.toByte()) }
+        val tirePressureKpa = if (modelName == P6) {
+            ByteUtils.tryGetUnsignedShortLE(body, 78)
+                ?.takeIf { it in 50..1_500 }
+                ?.toDouble()
+        } else {
+            null
+        }
 
         val now = clock.currentTimeMillis()
         lastKnownIsCharging = current < 0
@@ -1227,6 +1234,7 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             roll = null,
             speedLimit = null,
             mode = if (current < 0) "charging" else if (speed != 0.0) "active" else "idle",
+            tirePressureKpa = tirePressureKpa,
         ).also { decoded ->
             updateBmsSnapshot(
                 voltage = decoded.voltage,
@@ -1349,12 +1357,20 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         modelName == P6 || modelName == V9
 
     private fun parseRealTime(payload: ByteArray, rawFrame: ByteArray): EUCData? {
+        if (isP6EspRealtimeBody(payload)) return null
         return if (isV12Model()) {
             parseRealTimeV12(payload, rawFrame)
         } else {
             parseRealTimeV14(payload, rawFrame)
         }
     }
+
+    private fun isP6EspRealtimeBody(payload: ByteArray): Boolean =
+        payload.size >= 4 &&
+            payload[0] == 'E'.toByte() &&
+            payload[1] == 'S'.toByte() &&
+            payload[2] == 'P'.toByte() &&
+            payload[3] == 0x04.toByte()
 
     /**
      * V12 HS / HT / PRO / S realtime telemetry (command 0x04, payload ≥ 56 bytes).
@@ -1474,13 +1490,6 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         if (payload.size < V2_REALTIME_MIN_SIZE) return null
 
         val isP6 = modelName == P6
-        val tirePressureKpa = if (isP6) {
-            ByteUtils.tryGetUnsignedShortLE(payload, 78)
-                ?.takeIf { it in 50..1_500 }
-                ?.toDouble()
-        } else {
-            null
-        }
         if (isP6) enqueueP6StatsQueryIfDue()
         val voltage = ByteUtils.getUnsignedShortLE(payload, 0) / 100.0
         val current = ByteUtils.getSignedShortLE(payload, 2) / 100.0
@@ -1502,8 +1511,8 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         val distanceKm = (ByteUtils.getUnsignedShortLE(payload, 28) * 10.0) / 1000.0
 
         val battery = if (isP6) {
-            val battery1 = ByteUtils.tryGetUnsignedShortLE(payload, 20)?.let { it / 100.0 }
-            val battery2 = ByteUtils.tryGetUnsignedShortLE(payload, 22)?.let { it / 100.0 }
+            val battery1 = ByteUtils.tryGetUnsignedShortLE(payload, 34)?.let { it / 100.0 }
+            val battery2 = ByteUtils.tryGetUnsignedShortLE(payload, 36)?.let { it / 100.0 }
             val avg = when {
                 battery1 != null && battery2 != null && (battery1 > 0.0 || battery2 > 0.0) -> (battery1 + battery2) / 2.0
                 battery1 != null && battery1 > 0.0 -> battery1
@@ -1529,13 +1538,8 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
         val boardTemp = decodeTemperature(payload[59])
         val imuTemp =
             ByteUtils.tryGetUnsignedByte(payload, 63)?.let { decodeTemperature(it.toByte()) }
-        val p6MotorTemp = if (isP6) {
-            ByteUtils.tryGetSignedByte(payload, 31)?.let { decodeP6SignedOffset80Temperature(it) }
-        } else {
-            null
-        }
-        val telemetryTemp = if (isP6) boardTemp.toDouble() else mosTemp.toDouble()
-        val telemetryMotorTemp = p6MotorTemp ?: boardTemp.toDouble()
+        val telemetryTemp = mosTemp.toDouble()
+        val telemetryMotorTemp = boardTemp.toDouble()
         val stateByte = payload[74].toInt() and 0xFF
         val isCharging = ((stateByte shr 7) and 0x01) == 1
         lastKnownIsCharging = isCharging
@@ -1582,7 +1586,7 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             roll = rollAngle,
             speedLimit = dynSpeedLimit,
             mode = modeString,
-            tirePressureKpa = tirePressureKpa,
+            tirePressureKpa = null,
         )
             .also { decoded ->
                 updateBmsSnapshot(
@@ -1937,12 +1941,6 @@ class InMotionSyncProtocol(private val clock: EucClock) : SyncEucProtocol {
             payload[5].toInt() and 0xFF == 0x31
         return !(isExtendedLock || isDefaultLock) || controlAuthVerified
     }
-
-    // P6 motor temp uses a signed-byte +80°C encoding in the field consumed here:
-    // 0x00 -> 80°C, 0xB0(-80) -> 0°C, 0xFF(-1) -> 79°C. This intentionally
-    // differs from decodeTemperature(), which assumes an unsigned-byte input.
-    private fun decodeP6SignedOffset80Temperature(raw: Int): Double =
-        (raw + 80).toDouble()
 
     override fun createCommand(commandType: CommandType, value: CommandValue): ByteArray {
         // Route legacy V1 commands through the V1 CAN frame builder.
