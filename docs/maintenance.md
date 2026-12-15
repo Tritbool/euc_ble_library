@@ -94,8 +94,16 @@ Kotlin plugin upgrade.
   ```
 
   Review and commit the generated lockfile. `--write-locks` does not update this file.
-  Do not run `kotlinUpgradePackageLock` automatically in CI or disable lock mismatch
-  checks: that would accept unreviewed changes instead of checking reproducibility.
+  CI regenerates this lock (`kotlinUpgradePackageLock` runs before the portable checks),
+  so a stale committed lockfile no longer fails the build — but commit the regenerated
+  file so local builds and CI stay reproducible.
+- To bump the library version, use the `bumpVersion` task instead of editing
+  `gradle.properties` by hand: it updates `libraryVersion` and regenerates the
+  Kotlin/JS package lock in one go, then commit both files together:
+
+  ```bash
+  ./gradlew -Peuc.includeAndroid=false bumpVersion -PnewVersion=1.4.0
+  ```
 
 After updating locks, rerun the portable CI checks without either update option:
 

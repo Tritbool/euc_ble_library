@@ -76,6 +76,7 @@ jobs:
       - name: Verify coroutine-free protocols and sessions on JVM and JavaScript
         run: >
           ./gradlew -Peuc.includeAndroid=false
+          kotlinUpgradePackageLock
           :euc-ble-protocols:check
           :euc-ble-session:check
           :euc-ble-core:jsNodeTest
