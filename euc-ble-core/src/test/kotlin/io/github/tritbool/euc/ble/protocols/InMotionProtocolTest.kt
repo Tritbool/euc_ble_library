@@ -390,7 +390,7 @@ class InMotionProtocolTest {
 
         // Préfixe de routage étendu `02 87` + enregistrement `01 00`
         // (voir parseExtendedRoutingResponse), puis le corps de 80 octets.
-        return byteArrayOf(0x02, 0x87, 0x01, 0x00) + ByteArray(80).apply {
+        return byteArrayOf(0x02, 0x87.toByte(), 0x01, 0x00) + ByteArray(80).apply {
             this[0] = 0xF0.toByte()
             this[1] = 0x55.toByte()
 
