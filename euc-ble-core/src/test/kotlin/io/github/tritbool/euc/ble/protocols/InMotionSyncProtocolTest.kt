@@ -374,4 +374,61 @@ class InMotionSyncProtocolTest {
         // Without an identified P6/V9, the extended-routing toggles stay empty.
         assertTrue(engine.createCommand(CommandType.SET_AUTO_HEADLIGHT, CommandValue.Toggle(true)).isEmpty())
     }
+
+    @Test
+    fun `P6 plain realtime frames decode with the V14 battery offsets and ESP frames never publish telemetry`() {
+        val p6Identity = ByteUtils.hexToBytes(
+            "aaaa166b210286010001413134323139423036303032313930390000000000020d0101" +
+                "21860009010a00090222300003080300080223220004010a000201244c0002020100" +
+                "0301254c000202010003012e38000001000000012f0600060101000000862456bb21" +
+                "00002200002300003a"
+        )
+        val p6PlainRealtime = ByteUtils.hexToBytes(
+            "aaaa1457847b57f4ff00000000000000000000000000000000bbe97300bbe900000000" +
+                "3d010000e21d991d983a7c159c18401f401f7017701750c300000000c6c800cbb0cc" +
+                "c4cdb0e6000200000000000000000000100000000000fc"
+        )
+        val p6EspRealtime = ByteUtils.hexToBytes(
+            "aaaa1457844553500400000000d3120000760d360c31093a077400c6fff4fff7ff0e" +
+                "024c017d0b581bfb1a983a7c159c18401f401fe02ee02e50c300000000c7e800d6" +
+                "b0d5c5ceb01c00030000000049000000000010000000000066"
+        )
+        val p6ExtendedRealtime = ByteUtils.hexToBytes(
+            "aaaa166521028701002254000000000000000000000000000000000000d4175b1798" +
+                "3a7c159c18c4c9c40000000000000000000000000000000000000000000f000000" +
+                "c8800100e0ecb70070930b009f490100fad004002d010000020004000000000000" +
+                "00000000006f"
+        )
+
+        val engine = InMotionSyncProtocol(clock)
+        engine.onNotification(p6EspRealtime)
+        assertTrue(engine.drainOutputs().filterIsInstance<ProtocolOutput.Telemetry>().isEmpty())
+
+        engine.onNotification(p6Identity)
+        assertEquals("InMotion P6", engine.lastDecodedModel())
+        engine.drainOutputs()
+        engine.onNotification(p6EspRealtime)
+        assertTrue(engine.drainOutputs().filterIsInstance<ProtocolOutput.Telemetry>().isEmpty())
+
+        engine.onNotification(p6PlainRealtime)
+        val plainTelemetry = engine.drainOutputs()
+            .filterIsInstance<ProtocolOutput.Telemetry>()
+            .single()
+            .data
+        assertEquals("InMotion P6", plainTelemetry.model)
+        assertEquals(223.95, plainTelemetry.voltage, 0.01)
+        assertEquals(76, plainTelemetry.batteryLevel)
+        assertEquals(22.0, plainTelemetry.temperature, 0.01)
+        assertEquals(24.0, plainTelemetry.motorTemperature ?: -1.0, 0.01)
+
+        engine.onNotification(p6ExtendedRealtime)
+        val extendedTelemetry = engine.drainOutputs()
+            .filterIsInstance<ProtocolOutput.Telemetry>()
+            .single()
+            .data
+        assertEquals("InMotion P6", extendedTelemetry.model)
+        assertEquals(215.38, extendedTelemetry.voltage, 0.01)
+        assertEquals(60, extendedTelemetry.batteryLevel)
+        assertEquals(20.0, extendedTelemetry.temperature, 0.01)
+    }
 }
